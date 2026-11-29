@@ -40,16 +40,45 @@ console.error("Sandbox webhook error:", sandboxError.message);
 }
     
 
-    if (event.type === "checkout.session.completed") {
-      const session = event.data.object;
+ if (
+  event.type === "checkout.session.completed" ||
+  event.type === "checkout.session.async_payment_succeeded"
+) {
+  const session = event.data.object;
+  const metadata = session.metadata || {};
 
-      console.log("PAID ORDER:", {
-        id: session.id,
-        customer_email: session.customer_details?.email,
-        amount_total: session.amount_total,
-        payment_status: session.payment_status,
-      });
-    }
+  const shipping =
+    session.collected_information?.shipping_details ||
+    session.shipping_details;
+
+  const address = shipping?.address || {};
+
+  const normalize = value =>
+    String(value || "").trim().toLowerCase();
+
+  const mismatch =
+    metadata.fulfillment !== "Local pickup" &&
+    (
+      !metadata.shipping_zip ||
+      !address.postal_code ||
+      normalize(metadata.shipping_street) !== normalize(address.line1) ||
+      normalize(metadata.shipping_city) !== normalize(address.city) ||
+      normalize(metadata.shipping_state) !== normalize(address.state) ||
+      normalize(metadata.shipping_zip) !== normalize(address.postal_code)
+    );
+
+  if (mismatch) {
+    console.warn("SHIPPING ADDRESS MISMATCH - REVIEW ORDER", {
+      id: session.id
+    });
+  } else if (session.payment_status === "paid") {
+    console.log("PAID ORDER:", {
+      id: session.id,
+      amount_total: session.amount_total,
+      payment_status: session.payment_status
+    });
+  }
+}
 
     return res.status(200).json({ received: true });
   } catch (error) {
