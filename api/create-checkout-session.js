@@ -150,9 +150,12 @@ const shippingOptions = [{
       packing_version: "1",
     };
 if (deliveryAddress) {
+  metadata.shipping_name = deliveryAddress.name;
+  metadata.shipping_street = deliveryAddress.street1;
   metadata.shipping_city = deliveryAddress.city;
   metadata.shipping_state = deliveryAddress.state;
   metadata.shipping_zip = deliveryAddress.zip;
+  metadata.shipping_country = deliveryAddress.country;
 }
     if (order) {
       const limits = {
