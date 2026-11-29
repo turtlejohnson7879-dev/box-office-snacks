@@ -6,7 +6,7 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const { packageName, friendsCode, order } = req.body;
+   const { packageName, friendsCode, order, shippingAddress } = req.body;
 
     const packages = {
       "Solo Scene": { name: "Solo Scene", price: 5000 },
@@ -48,19 +48,98 @@ module.exports = async (req, res) => {
     );
 
   
+let shippingAmount = 0;
+let deliveryAddress = null;
+
+if (!isFriendsOrder) {
+  const address = shippingAddress || {};
+  const match = String(address.cityStateZip || "")
+    .match(/^(.+?),?\s+([A-Z]{2})\s+(\d{5}(?:-\d{4})?)$/i);
+
+  if (!match || !address.address || !address.name) {
+    return res.status(400).json({
+      error: "Please enter a complete shipping address."
+    });
+  }
+
+  deliveryAddress = {
+    name: address.name,
+    street1: address.address,
+    city: match[1].replace(/,$/, "").trim(),
+    state: match[2].toUpperCase(),
+    zip: match[3],
+    country: "US"
+  };
+
+  const weight = ["Dynamic Duo", "Date Night Bucket"]
+    .includes(selected.name) ? "7" : "5.5";
+
+  const response = await fetch(
+    "https://api.goshippo.com/shipments/",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "ShippoToken " + process.env.SHIPPO_API_TOKEN,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        address_from: {
+          name: "Box Office Snacks",
+          street1: "3424 Terrell St",
+          city: "Dallas",
+          state: "TX",
+          zip: "75223",
+          country: "US"
+        },
+        address_to: deliveryAddress,
+        parcels: [{
+          length: "12",
+          width: "12",
+          height: "12",
+          distance_unit: "in",
+          weight: weight,
+          mass_unit: "lb"
+        }],
+        async: false
+      })
+    }
+  );
+
+  const shipment = await response.json();
+
+  if (!response.ok) {
+    throw new Error("Shippo shipping request failed");
+  }
+
+  const rates = (shipment.rates || []).filter(rate =>
+    rate.provider === "UPS" &&
+    rate.servicelevel?.token === "ups_ground" &&
+    rate.currency === "USD" &&
+    Number(rate.amount) > 0
+  );
+
+  rates.sort((a, b) => Number(a.amount) - Number(b.amount));
+
+  if (!rates.length) {
+    return res.status(400).json({
+      error: "UPS Ground shipping is unavailable for this address."
+    });
+  }
+
+  shippingAmount = Math.round(Number(rates[0].amount) * 100);
+}
+
 const shippingOptions = [{
   shipping_rate_data: {
     type: "fixed_amount",
     fixed_amount: {
-     
-amount: isFriendsOrder ? 0 : 1439,
-
-      currency: "usd",
+      amount: shippingAmount,
+      currency: "usd"
     },
     display_name: isFriendsOrder
       ? "Family & Friends Local Pickup - FREE"
-      : "Flat Rate Shipping",
-  },
+      : "UPS Ground"
+  }
 }];
 
 
@@ -70,7 +149,11 @@ amount: isFriendsOrder ? 0 : 1439,
       selections_received: order ? "yes" : "no",
       packing_version: "1",
     };
-
+if (deliveryAddress) {
+  metadata.shipping_city = deliveryAddress.city;
+  metadata.shipping_state = deliveryAddress.state;
+  metadata.shipping_zip = deliveryAddress.zip;
+}
     if (order) {
       const limits = {
         snacks: 48,
@@ -128,7 +211,9 @@ amount: isFriendsOrder ? 0 : 1439,
       "Solo Scene": 1,
       "Dynamic Duo": 2,
       "Date Night Bucket": 2,
-      "Blockbuster Bundle": 4,
+"Christmas Solo Scene Special Edition": 1,
+"Halloween Special Edition": 1,
+"Valentine's Special Edition": 1,
     }[selected.name];
 
     metadata.candy_cups = String(people);
