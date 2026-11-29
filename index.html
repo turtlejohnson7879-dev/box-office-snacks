@@ -104,9 +104,15 @@ async function placeOrder() {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        packageName: cart.name,
-        friendsCode,
-        order
+      packageName: cart.name,
+friendsCode,
+order,
+shippingAddress: {
+  name: document.getElementById('name').value.trim(),
+  email: document.getElementById('email').value.trim(),
+  address: document.getElementById('address').value.trim(),
+  cityStateZip: document.getElementById('city').value.trim()
+}
       })
     });
 
