@@ -132,6 +132,7 @@ if (!isFriendsOrder) {
 const shippingOptions = [{
   shipping_rate_data: {
     type: "fixed_amount",
+    tax_behavior: "exclusive",
     fixed_amount: {
       amount: shippingAmount,
       currency: "usd"
@@ -228,7 +229,8 @@ if (deliveryAddress) {
     }
 
     const session = await stripe.checkout.sessions.create({
-      mode: "payment",
+     mode: "payment",
+automatic_tax: { enabled: true },
       metadata,
       payment_intent_data: { metadata },
 
@@ -236,7 +238,8 @@ if (deliveryAddress) {
         price_data: {
           currency: "usd",
           product_data: { name: selected.name },
-          unit_amount: selected.price,
+         unit_amount: selected.price,
+tax_behavior: "exclusive",
         },
         quantity: 1,
       }],
