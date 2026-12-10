@@ -103,7 +103,7 @@ module.exports = async (req, res) => {
     const stripeKey = process.env.SHIRT_STRIPE_TEST_KEY;
 
     if (!shippoKey?.startsWith("shippo_test_") ||
-        !stripeKey?.startsWith("sk_test_")) {
+      !(stripeKey?.startsWith("sk_test_") || stripeKey?.startsWith("rk_test_"))) {
       return res.status(503).json({
         error: "Test shipping and tax accounts not configured"
       });
