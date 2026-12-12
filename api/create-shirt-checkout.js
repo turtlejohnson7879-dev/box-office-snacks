@@ -1,10 +1,10 @@
 const prices = {
-  S: 2500,
-  M: 2500,
-  L: 2500,
-  XL: 2500,
-  "2XL": 3000,
-  "3XL": 3000
+  S: 2999,
+  M: 2999,
+  L: 2999,
+  XL: 2999,
+  "2XL": 3499,
+  "3XL": 3499
 };
 
 module.exports = async (req, res) => {
