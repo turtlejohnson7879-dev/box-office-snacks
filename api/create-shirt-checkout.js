@@ -205,8 +205,7 @@ module.exports = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Shirt preview calculation failed");
-
+console.error("Shirt preview calculation failed", error.type || error.name, error.code, error.statusCode, error.message === "Shipping request failed" ? "Shippo" : "");
     return res.status(500).json({
       error: "Unable to calculate shipping and tax"
     });
