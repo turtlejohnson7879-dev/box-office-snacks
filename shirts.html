@@ -47,6 +47,33 @@
     </dl></div>
   </form>`);
   oldButton.textContent='Payments — Coming Soon';
+  const params=new URLSearchParams(location.search);
+  const privateMode=params.get('shirt_test')==='1';
+  const returned=params.get('test_payment_return')==='1';
+  const cancelled=params.get('test_payment_cancelled')==='1';
+  if(returned||cancelled){
+    const note=document.createElement('p');
+    note.setAttribute('role','status');
+    note.textContent=returned?'Returned from Stripe sandbox. Verify the test payment in your Stripe sandbox dashboard. No real order was placed.':'Sandbox checkout cancelled. No real order was placed.';
+    oldButton.insertAdjacentElement('beforebegin',note);
+  }
+  if(privateMode){
+    oldButton.insertAdjacentHTML('beforebegin',`<form id="shirt-private-test" style="border-top:1px solid #655332;margin-top:16px;padding-top:16px">
+      <h3 style="color:#ffc546">Private Stripe Sandbox Test</h3>
+      <p>Owner testing only. Use a Stripe test card, never a real card. No real payment, order or shipping label will be created.</p>
+      <div class="quote-fields"><label>Private test access code<input name="testAccessCode" type="password" required minlength="24" maxlength="512" autocomplete="off"></label></div>
+      <button class="quote-btn" type="submit" disabled>Open Stripe Test Checkout</button>
+      <p id="shirt-test-status" role="status" aria-live="polite"></p>
+    </form>`);
+  }
+  const privateForm=document.querySelector('#shirt-private-test');
+  const privateButton=privateForm?.querySelector('button');
+  const privateStatus=document.querySelector('#shirt-test-status');
+  let approvedQuote=null;
+  function clearPrivate(){
+    approvedQuote=null;
+    if(privateButton){privateButton.disabled=true;privateStatus.textContent='Calculate shipping and tax first.';privateForm.elements.testAccessCode.value='';}
+  }
   const form=document.querySelector('#shirt-quote'),button=form.querySelector('button'),status=document.querySelector('#quote-status'),result=document.querySelector('#quote-result');
   const sizes=['S','M','L','XL','2XL','3XL'];
   const names=new Set([...document.querySelectorAll('article.card h3')].map(x=>x.textContent.trim()));
@@ -55,7 +82,7 @@
   const money=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
   let controller=null,revision=0;
   function invalidate(){
-    revision++;if(controller){controller.abort();controller=null}result.hidden=true;
+    revision++;if(controller){controller.abort();controller=null}result.hidden=true;clearPrivate();
     const qty=totalQty(getCart());button.disabled=qty!==1;
     status.textContent=qty===0?'Add one shirt to calculate a test estimate.':qty!==1?'For now, change the cart to one shirt to calculate shipping and tax.':'';
   }
@@ -80,8 +107,44 @@
       if(data.subtotal!==expected||data.total!==data.subtotal+data.shipping+data.salesTax)throw new Error('The server and cart prices do not match. Please contact Box Office Snacks.');
       for(const [id,key] of [['quote-subtotal','subtotal'],['quote-shipping','shipping'],['quote-tax','salesTax'],['quote-total','total']])document.getElementById(id).textContent=money(data[key]);
       result.hidden=false;status.textContent='Test estimate only — no payment or order created.';
+      approvedQuote={subtotal:data.subtotal,shipping:data.shipping,salesTax:data.salesTax,total:data.total};
+      if(privateButton){privateButton.disabled=false;privateStatus.textContent='Estimate ready. Enter your private access code to open the sandbox checkout.';}
     }catch(err){if(myRevision===revision)status.textContent=err.name==='AbortError'?'The estimate request timed out. Please try again.':err.message||'Unable to calculate shipping and tax.'}
     finally{clearTimeout(timer);if(myRevision===revision){controller=null;button.disabled=totalQty(getCart())!==1;}}
-  });invalidate();
+  });
+  if(privateForm)privateForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!approvedQuote||controller||privateButton.disabled||totalQty(getCart())!==1||!form.reportValidity())return;
+    if(location.protocol!=='https:'){privateStatus.textContent='Open the secure deployed website to test payments.';return;}
+    const items=getCart();
+    const shippingAddress=Object.fromEntries(new FormData(form));
+    for(const key of Object.keys(shippingAddress))shippingAddress[key]=shippingAddress[key].trim();
+    const passwordField=privateForm.elements.testAccessCode;
+    const testAccessCode=passwordField.value;
+    passwordField.value='';
+    const myRevision=revision;
+    const request=new AbortController();controller=request;
+    privateButton.disabled=true;button.disabled=true;
+    privateStatus.textContent='Opening Stripe sandbox checkout…';
+    const timer=setTimeout(()=>request.abort(),30000);
+    try{
+      const response=await fetch('/api/create-shirt-checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items,shippingAddress,action:'test-payment',testAccessCode}),signal:request.signal,cache:'no-store'});
+      const data=await response.json().catch(()=>null);
+      if(myRevision!==revision)return;
+      if(!response.ok||!data)throw new Error(data&&typeof data.error==='string'?data.error:'Unable to start test checkout.');
+      if(data.preview!==true||data.testMode!==true||data.checkoutEnabled!==false||data.testCheckoutEnabled!==true)throw new Error('Sandbox checkout could not be verified.');
+      if(!approvedQuote||!['subtotal','shipping','salesTax','total'].every(k=>Number.isSafeInteger(data[k])&&data[k]>=0&&data[k]===approvedQuote[k])){
+        approvedQuote=null;result.hidden=true;status.textContent='The estimate changed. Calculate shipping and tax again.';
+        throw new Error('Please review a new estimate before continuing.');
+      }
+      if(typeof data.testCheckoutUrl!=='string')throw new Error('Missing Stripe test checkout link.');
+      const url=new URL(data.testCheckoutUrl);
+      if(url.origin!=='https://checkout.stripe.com'||url.username||url.password||!/^\/c\/pay\/cs_test_[A-Za-z0-9]+\/?$/.test(url.pathname))throw new Error('Unexpected Stripe checkout link. No redirect was made.');
+      privateStatus.textContent='Opening secure Stripe test checkout…';
+      location.assign(url.href);
+    }catch(err){if(myRevision===revision)privateStatus.textContent=err.name==='AbortError'?'The test checkout request timed out. Try again.':err.message||'Unable to start test checkout.';}
+    finally{clearTimeout(timer);if(myRevision===revision){controller=null;button.disabled=totalQty(getCart())!==1;privateButton.disabled=!approvedQuote;}}
+  });
+  invalidate();
 })();
 </script></body></html>
