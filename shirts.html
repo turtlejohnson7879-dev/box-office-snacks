@@ -139,7 +139,7 @@
       }
       if(typeof data.testCheckoutUrl!=='string')throw new Error('Missing Stripe test checkout link.');
       const url=new URL(data.testCheckoutUrl);
-      if(url.origin!=='https://checkout.stripe.com'||url.username||url.password||!/^\/c\/pay\/cs_test_[A-Za-z0-9]+\/?$/.test(url.pathname))throw new Error('Unexpected Stripe checkout link. No redirect was made.');
+      if(url.origin!=='https://checkout.stripe.com'||url.username||url.password||!/^\/[A-Za-z0-9_-]+\/pay\/cs_test_[A-Za-z0-9]+\/?$/.test(url.pathname))throw new Error('Unexpected Stripe checkout link. No redirect was made.');
       privateStatus.textContent='Opening secure Stripe test checkout…';
       location.assign(url.href);
     }catch(err){if(myRevision===revision)privateStatus.textContent=err.name==='AbortError'?'The test checkout request timed out. Try again.':err.message||'Unable to start test checkout.';}
