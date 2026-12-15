@@ -197,6 +197,11 @@ module.exports = async (req, res) => {
           !session.url || session.amount_total !== tax.amount_total || session.currency !== "usd") {
         throw new Error("Invalid sandbox checkout session");
       }
+      const diagnosticUrl = new URL(session.url);
+console.log("Stripe URL diagnostic", {
+  origin: diagnosticUrl.origin,
+  pathShape: diagnosticUrl.pathname.split("/").map(p => ["", "c", "pay"].includes(p) ? p : p.startsWith("cs_test_") ? "cs_test_REDACTED" : "REDACTED").join("/")
+});
       return res.status(200).json({
         preview: true,
         testMode: true,
