@@ -47,6 +47,14 @@ console.error("Sandbox webhook error:", sandboxError.message);
   const session = event.data.object;
   const metadata = session.metadata || {};
 
+if (
+  event.livemode === false &&
+  metadata.purpose === "shirt_sandbox_test"
+) {
+  console.log("T-SHIRT TEST PAYMENT - NO FULFILLMENT");
+  return res.status(200).json({ received: true });
+}
+
   const shipping =
     session.collected_information?.shipping_details ||
     session.shipping_details;
