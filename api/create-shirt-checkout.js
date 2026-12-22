@@ -21,7 +21,11 @@ module.exports = async (req, res) => {
   try {
     const { items, shippingAddress, action, testAccessCode } = req.body || {};
     const testPayment = action === "test-payment";
+const livePayment = action === "live-payment";
 
+if (livePayment && process.env.SHIRT_LIVE_CHECKOUT_ENABLED !== "true") {
+  return res.status(503).json({ error: "Live checkout is disabled" });
+}
     if (testPayment) {
       const expected = process.env.SHIRT_TEST_CHECKOUT_TOKEN || "";
       if (process.env.SHIRT_TEST_PAYMENTS_ENABLED !== "true" || expected.length < 24) {
